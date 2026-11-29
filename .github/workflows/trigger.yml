@@ -1,0 +1,30 @@
+name: Trigger
+# Mirrors google-gemini/gemini-cli .github/workflows/trigger_e2e.yml
+# On a fork PR, head.repo.full_name + head.sha are ATTACKER-CONTROLLED.
+# (workflow_dispatch inputs are used here only to drive the PoC deterministically
+#  in a single account; on the real target the values arrive from a fork PR.)
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      repo_name:
+        required: false
+      head_sha:
+        required: false
+
+jobs:
+  save_repo_name:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save attacker-controlled repo + sha into an artifact
+        env:
+          REPO_NAME: '${{ github.event.inputs.repo_name || github.event.pull_request.head.repo.full_name }}'
+          HEAD_SHA:  '${{ github.event.inputs.head_sha  || github.event.pull_request.head.sha }}'
+        run: |
+          mkdir -p ./pr
+          echo "${REPO_NAME}" > ./pr/repo_name
+          echo "${HEAD_SHA}"  > ./pr/head_sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repo_name
+          path: pr/
