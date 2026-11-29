@@ -1,0 +1,47 @@
+name: Chained
+# Mirrors google-gemini/gemini-cli .github/workflows/chained_e2e.yml
+# Privileged workflow_run context: has repo secrets + write token, runs the
+# base-branch definition, and TRUSTS the artifact written by the (untrusted) Trigger run.
+on:
+  workflow_run:
+    workflows: ['Trigger']
+    types: ['completed']
+
+permissions:
+  contents: read
+
+jobs:
+  download_repo_name:
+    runs-on: ubuntu-latest
+    outputs:
+      repo: '${{ steps.read.outputs.repo }}'
+      sha:  '${{ steps.read.outputs.sha }}'
+    steps:
+      - name: Download the repo_name artifact from the triggering run
+        uses: actions/download-artifact@v4
+        with:
+          name: repo_name
+          run-id: '${{ github.event.workflow_run.id }}'
+          github-token: '${{ secrets.GITHUB_TOKEN }}'
+          path: art
+      - id: read
+        run: |
+          echo "repo=$(cat art/repo_name)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(cat art/head_sha)"   >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: download_repo_name
+    runs-on: ubuntu-latest
+    env:
+      # Stand-in for the real job's GEMINI_API_KEY etc. — proves attacker code
+      # runs with the privileged job's secrets in environment. Value is a DUMMY.
+      DEMO_SECRET: '${{ secrets.DEMO_SECRET }}'
+    steps:
+      - name: Checkout the ATTACKER-controlled repo @ sha (no validation)
+        uses: actions/checkout@v4
+        with:
+          repository: '${{ needs.download_repo_name.outputs.repo }}'
+          ref: '${{ needs.download_repo_name.outputs.sha }}'
+          persist-credentials: false
+      - name: 'npm ci (runs attacker package.json lifecycle scripts)'
+        run: npm ci
